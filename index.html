@@ -437,33 +437,33 @@ const TEAMS = Object.keys(D).sort();
 let _season = Object.values(NS).some(v => v && v.gp) ? 'cur' : 'prev';
 let _currentTeam = null, _currentType = null;
 
-// ── League standings (scraped 2026-12-05 from rwha.net) ──────
+// ── League standings (scraped 2026-12-06 from rwha.net) ──────
 // Projection model: remaining schedule × team OV win-probability (logistic, k=0.20)
 // OT rate this season: 0.231
 // cur = current conf rank, pts = current points, pct = points pct,
 // rem = games remaining, proj = projected final pts, projPos = projected conf rank
 const STANDINGS = {
   // Wales Conference
-  "Riots": { conf:'W', div:"Hunter", cur:1, pts:30, gp:22, w:14, l:6, otl:2, pct:0.682, rem:62, proj:97, projPos:6 },
+  "Riots": { conf:'W', div:"Hunter", cur:1, pts:30, gp:22, w:14, l:6, otl:2, pct:0.682, rem:62, proj:96, projPos:6 },
   "Fletushkas": { conf:'W', div:"Hunter", cur:2, pts:30, gp:22, w:13, l:5, otl:4, pct:0.682, rem:62, proj:108, projPos:2 },
-  "Shitbirds": { conf:'W', div:"Cooke", cur:3, pts:27, gp:22, w:12, l:7, otl:3, pct:0.614, rem:62, proj:112, projPos:1 },
+  "Shitbirds": { conf:'W', div:"Cooke", cur:3, pts:27, gp:22, w:12, l:7, otl:3, pct:0.614, rem:62, proj:111, projPos:1 },
   "Jets": { conf:'W', div:"Cooke", cur:4, pts:26, gp:22, w:13, l:9, otl:0, pct:0.591, rem:62, proj:105, projPos:3 },
-  "Boobys": { conf:'W', div:"Hunter", cur:5, pts:25, gp:22, w:12, l:9, otl:1, pct:0.568, rem:62, proj:87, projPos:8 },
-  "Cunts": { conf:'W', div:"Cooke", cur:6, pts:25, gp:22, w:12, l:9, otl:1, pct:0.568, rem:62, proj:88, projPos:7 },
+  "Boobys": { conf:'W', div:"Hunter", cur:5, pts:25, gp:22, w:12, l:9, otl:1, pct:0.568, rem:62, proj:92, projPos:7 },
+  "Cunts": { conf:'W', div:"Cooke", cur:6, pts:25, gp:22, w:12, l:9, otl:1, pct:0.568, rem:62, proj:88, projPos:8 },
   "Marauders": { conf:'W', div:"Hunter", cur:7, pts:23, gp:22, w:10, l:9, otl:3, pct:0.523, rem:62, proj:101, projPos:4 },
-  "Snowdogs": { conf:'W', div:"Hunter", cur:8, pts:21, gp:22, w:8, l:9, otl:5, pct:0.477, rem:62, proj:83, projPos:9 },
-  "Bunnies": { conf:'W', div:"Cooke", cur:9, pts:20, gp:22, w:9, l:11, otl:2, pct:0.455, rem:62, proj:72, projPos:11 },
+  "Snowdogs": { conf:'W', div:"Hunter", cur:8, pts:21, gp:22, w:8, l:9, otl:5, pct:0.477, rem:62, proj:82, projPos:9 },
+  "Bunnies": { conf:'W', div:"Cooke", cur:9, pts:20, gp:22, w:9, l:11, otl:2, pct:0.455, rem:62, proj:71, projPos:11 },
   "Oilers": { conf:'W', div:"Hunter", cur:10, pts:20, gp:22, w:9, l:11, otl:2, pct:0.455, rem:62, proj:100, projPos:5 },
-  "Chiefs": { conf:'W', div:"Cooke", cur:11, pts:17, gp:22, w:7, l:12, otl:3, pct:0.386, rem:62, proj:80, projPos:10 },
+  "Chiefs": { conf:'W', div:"Cooke", cur:11, pts:17, gp:22, w:7, l:12, otl:3, pct:0.386, rem:62, proj:79, projPos:10 },
   // Campbell Conference
   "Flyers": { conf:'C', div:"Lemieux", cur:1, pts:38, gp:22, w:18, l:2, otl:2, pct:0.864, rem:62, proj:112, projPos:1 },
   "Gladiators": { conf:'C', div:"Samuelsson", cur:2, pts:34, gp:22, w:17, l:5, otl:0, pct:0.773, rem:62, proj:108, projPos:2 },
-  "Clan": { conf:'C', div:"Samuelsson", cur:3, pts:32, gp:22, w:16, l:6, otl:0, pct:0.727, rem:62, proj:95, projPos:4 },
+  "Clan": { conf:'C', div:"Samuelsson", cur:3, pts:32, gp:22, w:16, l:6, otl:0, pct:0.727, rem:62, proj:94, projPos:4 },
   "Meltdown": { conf:'C', div:"Lemieux", cur:4, pts:29, gp:22, w:14, l:7, otl:1, pct:0.659, rem:62, proj:103, projPos:3 },
   "Phantoms": { conf:'C', div:"Lemieux", cur:5, pts:25, gp:22, w:12, l:9, otl:1, pct:0.568, rem:62, proj:93, projPos:5 },
-  "Mariners": { conf:'C', div:"Samuelsson", cur:6, pts:25, gp:22, w:10, l:7, otl:5, pct:0.568, rem:62, proj:89, projPos:8 },
+  "Mariners": { conf:'C', div:"Samuelsson", cur:6, pts:25, gp:22, w:10, l:7, otl:5, pct:0.568, rem:62, proj:88, projPos:8 },
   "Steamers": { conf:'C', div:"Lemieux", cur:7, pts:22, gp:22, w:10, l:10, otl:2, pct:0.5, rem:62, proj:74, projPos:11 },
-  "Giants": { conf:'C', div:"Lemieux", cur:8, pts:19, gp:22, w:8, l:11, otl:3, pct:0.432, rem:62, proj:93, projPos:6 },
+  "Giants": { conf:'C', div:"Lemieux", cur:8, pts:19, gp:22, w:8, l:11, otl:3, pct:0.432, rem:62, proj:92, projPos:6 },
   "Mongoloids": { conf:'C', div:"Samuelsson", cur:9, pts:19, gp:22, w:8, l:11, otl:3, pct:0.432, rem:62, proj:87, projPos:9 },
   "Warheads": { conf:'C', div:"Samuelsson", cur:10, pts:18, gp:22, w:5, l:9, otl:8, pct:0.409, rem:62, proj:92, projPos:7 },
   "Aces": { conf:'C', div:"Samuelsson", cur:11, pts:15, gp:22, w:5, l:12, otl:5, pct:0.341, rem:62, proj:84, projPos:10 },
