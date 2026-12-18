@@ -9,8 +9,8 @@ Rebuild the NHL stats files for every player currently on an RWHA roster:
 
 Player list comes from data.js (so traded / newly signed players are picked up
 automatically).  Stats come from NHL.com's public feeds (no key needed):
-  current season  → api-web.nhle.com/v1/club-stats/<TEAM>/<season>/2 (32 teams)
-  previous two    → api.nhle.com/stats/rest summary, aggregated over 2 seasons
+  api-web.nhle.com/v1/club-stats/<TEAM>/<season>/2 for all 32 teams —
+  current season, plus the previous two seasons added together
 
 Matching: by name (accent-insensitive, with common nickname variants), then by
 the NHL id rwha.net publishes for some players (accepted only when the last
@@ -26,7 +26,6 @@ import re
 import sys
 import time
 import unicodedata
-import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
@@ -34,7 +33,6 @@ from pathlib import Path
 DATA_FILE = Path('data.js')
 CUR_FILE  = Path('nhl_stats.js')
 PREV_FILE = Path('nhl_stats_prev.js')
-API_BASE  = os.environ.get('NHL_API_BASE', 'https://api.nhle.com').rstrip('/')
 WEB_BASE  = os.environ.get('NHL_WEB_BASE', 'https://api-web.nhle.com').rstrip('/')
 
 # Fallback list if the standings feed can't be read (32 teams, 2026-27).
@@ -58,7 +56,6 @@ COMB_FROM   = f'{_start - 2}{_start - 1}'
 COMB_TO     = f'{_start - 1}{_start}'
 PREV_LABEL  = f'{_start - 2}-{str(_start - 1)[-2:]} + {_start - 1}-{str(_start)[-2:]}'
 
-COMB_FILTER = f'seasonId>={COMB_FROM} and seasonId<={COMB_TO} and gameTypeId=2'
 
 # ── Nickname / spelling mappings (all lowercase) ──────────────────────────────
 LONG_TO_SHORT = {
@@ -145,40 +142,14 @@ def fetch_json(url: str, retries: int = 3) -> dict:
             time.sleep(3 * attempt)
 
 
-def fetch_bulk(kind: str, cayenne: str, aggregate: bool) -> list:
-    """Page through the NHL stats summary for skaters or goalies.
+def fetch_club_rows(seasons: list):
+    """Regular-season stats from NHL.com's team pages (api-web club-stats).
 
-    aggregate=True sums multiple seasons into one row per player (the NHL API
-    also recomputes GAA / SV% correctly across seasons).  Sorting by playerId
-    keeps pagination stable so no player is skipped or repeated.
-    """
-    rows, start = [], 0
-    sort = urllib.parse.quote('[{"property":"playerId","direction":"ASC"}]')
-    exp = urllib.parse.quote(cayenne)
-    while True:
-        url = (f'{API_BASE}/stats/rest/en/{kind}/summary'
-               f'?isAggregate={"true" if aggregate else "false"}&isGame=false'
-               f'&limit=100&start={start}&sort={sort}&cayenneExp={exp}')
-        data = fetch_json(url)
-        batch = data.get('data', [])
-        rows.extend(batch)
-        total = data.get('total', len(rows))
-        if len(rows) >= total or not batch:
-            break
-        start += 100
-        time.sleep(0.4)
-    print(f'  [{cayenne} | {kind}] {len(rows)} rows', flush=True)
-    return rows
-
-
-def fetch_club_rows(season: str):
-    """Current-season stats from NHL.com's team pages (api-web club-stats).
-
-    Since Dec 17 2026 the stats/rest summary endpoint answers
-    'Unsupported request (SEASON)' for the season in progress (older seasons
-    still work), so the current season is built from each team's stats page
-    instead: 33 small requests.  Players traded mid-season appear under each
-    team they played for, so their lines are added together.
+    Since Dec 17 2026 api.nhle.com/stats/rest rejects most queries with
+    'Unsupported request (SEASON / PARAM / CANONICAL_ORDER)', so all stats now
+    come from each team's stats page: 32 requests per season.  Lines for the
+    same player (traded mid-season, or across several seasons) are added
+    together; goalie GAA / SV% are recomputed from the summed totals.
     """
     try:
         st = fetch_json(f'{WEB_BASE}/v1/standings/now')
@@ -189,7 +160,7 @@ def fetch_club_rows(season: str):
 
     sk: dict = {}
     gk: dict = {}
-    for abbr in teams:
+    for season, abbr in [(se, ab) for se in seasons for ab in teams]:
         d = fetch_json(f'{WEB_BASE}/v1/club-stats/{abbr}/{season}/2')
         for r in d.get('skaters', []):
             pid = r['playerId']
@@ -217,7 +188,7 @@ def fetch_club_rows(season: str):
     for a in gk.values():
         a['goalsAgainstAverage'] = a['_ga'] * 3600 / a['_toi'] if a['_toi'] else 0
         a['savePct'] = a['_sv'] / a['_sa'] if a['_sa'] else 0
-    print(f'  [{season} club-stats, {len(teams)} teams] {len(sk)} skaters, {len(gk)} goalies', flush=True)
+    print(f'  [{"+".join(seasons)} club-stats, {len(teams)} teams] {len(sk)} skaters, {len(gk)} goalies', flush=True)
     return list(sk.values()), list(gk.values())
 
 
@@ -349,35 +320,32 @@ def main() -> None:
 
     labels = {'NHL_SEASON_LABEL': LABEL, 'NHL_PREV_LABEL': PREV_LABEL}
 
-    # Current season: NHL.com team stats pages.  If NHL.com is having a bad
-    # night, keep yesterday's nhl_stats.js rather than failing the whole run.
-    cur_ok = True
-    try:
-        cur, cur_m, cur_miss, cur_n = run_season(fetch_club_rows(SEASON), players)
-    except Exception as e:  # noqa: BLE001
-        print(f'WARNING: could not fetch {LABEL} stats ({e}) — keeping yesterday\'s nhl_stats.js',
-              file=sys.stderr)
-        cur_ok, cur, cur_m, cur_miss, cur_n = False, {}, 0, [], 0
+    # Both views come from NHL.com team stats pages.  If NHL.com is having a
+    # bad night, keep yesterday's file for that view rather than failing.
+    def build(seasons, label):
+        try:
+            return (True,) + run_season(fetch_club_rows(seasons), players)
+        except Exception as e:  # noqa: BLE001
+            print(f'::warning::Could not fetch NHL {label} stats ({e}); keeping yesterday\'s numbers', flush=True)
+            return False, {}, 0, [], 0
 
-    # Combined previous 2 seasons: stats/rest summary (still works for past seasons).
-    prev, prev_m, _, prev_n = run_season(
-        (fetch_bulk('skater', COMB_FILTER, True), fetch_bulk('goalie', COMB_FILTER, True)), players)
-
-    if prev_n == 0:
-        print('ERROR: NHL API returned no data for the combined previous seasons — not writing files',
-              file=sys.stderr)
-        sys.exit(1)
+    cur_ok, cur, cur_m, cur_miss, cur_n = build([SEASON], LABEL)
+    prev_ok, prev, prev_m, _, prev_n = build([COMB_FROM, COMB_TO], PREV_LABEL)
+    if prev_ok and prev_n == 0:
+        print(f'::warning::NHL.com returned no {PREV_LABEL} stats; keeping yesterday\'s numbers', flush=True)
+        prev_ok = False
 
     if cur_ok:
         write_file(CUR_FILE, 'NHL_STATS', cur, labels)
-    write_file(PREV_FILE, 'NHL_STATS_PREV', prev, labels)
+    if prev_ok:
+        write_file(PREV_FILE, 'NHL_STATS_PREV', prev, labels)
 
     if not cur_ok:
         print(f'\n{LABEL}: NOT UPDATED (NHL.com unavailable) — site shows yesterday\'s numbers')
     else:
         print(f'\n{LABEL}: matched {cur_m}/{len(players)}'
               + ('  (season not started yet — no games in the NHL feed)' if cur_n == 0 else ''))
-    print(f'{PREV_LABEL}: matched {prev_m}/{len(players)}')
+    print(f'{PREV_LABEL}: ' + (f'matched {prev_m}/{len(players)}' if prev_ok else 'NOT UPDATED (NHL.com unavailable)'))
     if FUZZY_MATCHES:
         print(f'\nMatched by last name + similar first name (check these): ' + '; '.join(sorted(FUZZY_MATCHES)))
     if cur_n and cur_miss:
