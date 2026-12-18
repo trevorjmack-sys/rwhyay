@@ -8,8 +8,9 @@ Rebuild the NHL stats files for every player currently on an RWHA roster:
     nhl_stats_prev.js  window.NHL_STATS_PREV  previous two NHL seasons combined
 
 Player list comes from data.js (so traded / newly signed players are picked up
-automatically).  Stats come from NHL.com's public stats feed (no key needed):
-a handful of bulk requests per season instead of one request per player.
+automatically).  Stats come from NHL.com's public feeds (no key needed):
+  current season  → api-web.nhle.com/v1/club-stats/<TEAM>/<season>/2 (32 teams)
+  previous two    → api.nhle.com/stats/rest summary, aggregated over 2 seasons
 
 Matching: by name (accent-insensitive, with common nickname variants), then by
 the NHL id rwha.net publishes for some players (accepted only when the last
@@ -34,6 +35,14 @@ DATA_FILE = Path('data.js')
 CUR_FILE  = Path('nhl_stats.js')
 PREV_FILE = Path('nhl_stats_prev.js')
 API_BASE  = os.environ.get('NHL_API_BASE', 'https://api.nhle.com').rstrip('/')
+WEB_BASE  = os.environ.get('NHL_WEB_BASE', 'https://api-web.nhle.com').rstrip('/')
+
+# Fallback list if the standings feed can't be read (32 teams, 2026-27).
+NHL_TEAMS = [
+    'ANA', 'BOS', 'BUF', 'CAR', 'CBJ', 'CGY', 'CHI', 'COL', 'DAL', 'DET', 'EDM',
+    'FLA', 'LAK', 'MIN', 'MTL', 'NJD', 'NSH', 'NYI', 'NYR', 'OTT', 'PHI', 'PIT',
+    'SEA', 'SJS', 'STL', 'TBL', 'TOR', 'UTA', 'VAN', 'VGK', 'WPG', 'WSH',
+]
 
 # ── Seasons ───────────────────────────────────────────────────────────────────
 # Switch to the new season on September 1 (training camp / preseason).  Until
@@ -49,7 +58,6 @@ COMB_FROM   = f'{_start - 2}{_start - 1}'
 COMB_TO     = f'{_start - 1}{_start}'
 PREV_LABEL  = f'{_start - 2}-{str(_start - 1)[-2:]} + {_start - 1}-{str(_start)[-2:]}'
 
-CUR_FILTER  = f'seasonId={SEASON} and gameTypeId=2'
 COMB_FILTER = f'seasonId>={COMB_FROM} and seasonId<={COMB_TO} and gameTypeId=2'
 
 # ── Nickname / spelling mappings (all lowercase) ──────────────────────────────
@@ -163,6 +171,56 @@ def fetch_bulk(kind: str, cayenne: str, aggregate: bool) -> list:
     return rows
 
 
+def fetch_club_rows(season: str):
+    """Current-season stats from NHL.com's team pages (api-web club-stats).
+
+    Since Dec 17 2026 the stats/rest summary endpoint answers
+    'Unsupported request (SEASON)' for the season in progress (older seasons
+    still work), so the current season is built from each team's stats page
+    instead: 33 small requests.  Players traded mid-season appear under each
+    team they played for, so their lines are added together.
+    """
+    try:
+        st = fetch_json(f'{WEB_BASE}/v1/standings/now')
+        teams = sorted({t['teamAbbrev']['default'] for t in st.get('standings', [])}) or NHL_TEAMS
+    except Exception as e:  # noqa: BLE001
+        print(f'  (standings feed unavailable: {e}; using built-in team list)', flush=True)
+        teams = NHL_TEAMS
+
+    sk: dict = {}
+    gk: dict = {}
+    for abbr in teams:
+        d = fetch_json(f'{WEB_BASE}/v1/club-stats/{abbr}/{season}/2')
+        for r in d.get('skaters', []):
+            pid = r['playerId']
+            name = f"{r['firstName']['default']} {r['lastName']['default']}"
+            a = sk.setdefault(pid, {'playerId': pid, 'skaterFullName': name,
+                                    'lastName': r['lastName']['default'],
+                                    'positionCode': r.get('positionCode', ''),
+                                    'gamesPlayed': 0, 'goals': 0, 'assists': 0, 'points': 0,
+                                    'plusMinus': 0, 'penaltyMinutes': 0, 'shots': 0})
+            for k in ('gamesPlayed', 'goals', 'assists', 'points', 'plusMinus', 'penaltyMinutes', 'shots'):
+                a[k] += r.get(k) or 0
+        for r in d.get('goalies', []):
+            pid = r['playerId']
+            name = f"{r['firstName']['default']} {r['lastName']['default']}"
+            a = gk.setdefault(pid, {'playerId': pid, 'goalieFullName': name,
+                                    'lastName': r['lastName']['default'],
+                                    'gamesPlayed': 0, 'wins': 0, 'losses': 0, 'otLosses': 0,
+                                    'shutouts': 0, '_ga': 0, '_sa': 0, '_sv': 0, '_toi': 0})
+            for k, src in (('gamesPlayed', 'gamesPlayed'), ('wins', 'wins'), ('losses', 'losses'),
+                           ('otLosses', 'overtimeLosses'), ('shutouts', 'shutouts'),
+                           ('_ga', 'goalsAgainst'), ('_sa', 'shotsAgainst'),
+                           ('_sv', 'saves'), ('_toi', 'timeOnIce')):
+                a[k] += r.get(src) or 0
+        time.sleep(0.3)
+    for a in gk.values():
+        a['goalsAgainstAverage'] = a['_ga'] * 3600 / a['_toi'] if a['_toi'] else 0
+        a['savePct'] = a['_sv'] / a['_sa'] if a['_sa'] else 0
+    print(f'  [{season} club-stats, {len(teams)} teams] {len(sk)} skaters, {len(gk)} goalies', flush=True)
+    return list(sk.values()), list(gk.values())
+
+
 def v(x) -> str:
     return '' if x is None else str(x)
 
@@ -199,12 +257,14 @@ def goalie_entry(r: dict) -> dict:
     }
 
 
-def build_index(cayenne: str, aggregate: bool):
+def build_index(source):
+    """source = (skater_rows, goalie_rows) in the stats/rest summary shape."""
+    skater_rows, goalie_rows = source
     by_name, by_id = {}, {}
     by_last: dict = {}
-    for kind, name_key, make in (('skater', 'skaterFullName', skater_entry),
-                                 ('goalie', 'goalieFullName', goalie_entry)):
-        for r in fetch_bulk(kind, cayenne, aggregate):
+    for rows, name_key, make in ((skater_rows, 'skaterFullName', skater_entry),
+                                 (goalie_rows, 'goalieFullName', goalie_entry)):
+        for r in rows:
             e = make(r)
             full = normalize(r.get(name_key, ''))
             by_name.setdefault(full, e)
@@ -265,8 +325,8 @@ def write_file(path: Path, var: str, stats: dict, labels: dict) -> None:
     path.write_text(f'window.{var} = {body};\n{extra}', encoding='utf-8')
 
 
-def run_season(cayenne: str, aggregate: bool, players: list):
-    by_name, by_id, by_last = build_index(cayenne, aggregate)
+def run_season(source, players: list):
+    by_name, by_id, by_last = build_index(source)
     stats, matched, missing = {}, 0, []
     for p in players:
         e = match(p, by_name, by_id, by_last)
@@ -289,19 +349,34 @@ def main() -> None:
 
     labels = {'NHL_SEASON_LABEL': LABEL, 'NHL_PREV_LABEL': PREV_LABEL}
 
-    cur, cur_m, cur_miss, cur_n = run_season(CUR_FILTER, False, players)
-    prev, prev_m, _, prev_n = run_season(COMB_FILTER, True, players)
+    # Current season: NHL.com team stats pages.  If NHL.com is having a bad
+    # night, keep yesterday's nhl_stats.js rather than failing the whole run.
+    cur_ok = True
+    try:
+        cur, cur_m, cur_miss, cur_n = run_season(fetch_club_rows(SEASON), players)
+    except Exception as e:  # noqa: BLE001
+        print(f'WARNING: could not fetch {LABEL} stats ({e}) — keeping yesterday\'s nhl_stats.js',
+              file=sys.stderr)
+        cur_ok, cur, cur_m, cur_miss, cur_n = False, {}, 0, [], 0
+
+    # Combined previous 2 seasons: stats/rest summary (still works for past seasons).
+    prev, prev_m, _, prev_n = run_season(
+        (fetch_bulk('skater', COMB_FILTER, True), fetch_bulk('goalie', COMB_FILTER, True)), players)
 
     if prev_n == 0:
         print('ERROR: NHL API returned no data for the combined previous seasons — not writing files',
               file=sys.stderr)
         sys.exit(1)
 
-    write_file(CUR_FILE, 'NHL_STATS', cur, labels)
+    if cur_ok:
+        write_file(CUR_FILE, 'NHL_STATS', cur, labels)
     write_file(PREV_FILE, 'NHL_STATS_PREV', prev, labels)
 
-    print(f'\n{LABEL}: matched {cur_m}/{len(players)}'
-          + ('  (season not started yet — no games in the NHL feed)' if cur_n == 0 else ''))
+    if not cur_ok:
+        print(f'\n{LABEL}: NOT UPDATED (NHL.com unavailable) — site shows yesterday\'s numbers')
+    else:
+        print(f'\n{LABEL}: matched {cur_m}/{len(players)}'
+              + ('  (season not started yet — no games in the NHL feed)' if cur_n == 0 else ''))
     print(f'{PREV_LABEL}: matched {prev_m}/{len(players)}')
     if FUZZY_MATCHES:
         print(f'\nMatched by last name + similar first name (check these): ' + '; '.join(sorted(FUZZY_MATCHES)))
