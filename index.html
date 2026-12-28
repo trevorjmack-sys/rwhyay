@@ -437,36 +437,36 @@ const TEAMS = Object.keys(D).sort();
 let _season = Object.values(NS).some(v => v && v.gp) ? 'cur' : 'prev';
 let _currentTeam = null, _currentType = null;
 
-// ── League standings (scraped 2026-12-27 from rwha.net) ──────
+// ── League standings (scraped 2026-12-28 from rwha.net) ──────
 // Projection model: remaining schedule × team OV win-probability (logistic, k=0.20)
-// OT rate this season: 0.231
+// OT rate this season: 0.212
 // cur = current conf rank, pts = current points, pct = points pct,
 // rem = games remaining, proj = projected final pts, projPos = projected conf rank
 const STANDINGS = {
   // Wales Conference
-  "Fletushkas": { conf:'W', div:"Hunter", cur:1, pts:34, gp:26, w:15, l:7, otl:4, pct:0.654, rem:58, proj:107, projPos:3 },
-  "Riots": { conf:'W', div:"Hunter", cur:2, pts:33, gp:26, w:15, l:8, otl:3, pct:0.635, rem:58, proj:95, projPos:6 },
-  "Jets": { conf:'W', div:"Cooke", cur:3, pts:32, gp:25, w:16, l:9, otl:0, pct:0.64, rem:59, proj:107, projPos:2 },
-  "Cunts": { conf:'W', div:"Cooke", cur:4, pts:30, gp:26, w:14, l:10, otl:2, pct:0.577, rem:58, proj:89, projPos:8 },
-  "Marauders": { conf:'W', div:"Hunter", cur:5, pts:29, gp:26, w:12, l:9, otl:5, pct:0.558, rem:58, proj:101, projPos:4 },
-  "Shitbirds": { conf:'W', div:"Cooke", cur:6, pts:28, gp:25, w:12, l:9, otl:4, pct:0.56, rem:59, proj:109, projPos:1 },
-  "Snowdogs": { conf:'W', div:"Hunter", cur:7, pts:28, gp:26, w:11, l:9, otl:6, pct:0.538, rem:58, proj:85, projPos:9 },
-  "Boobys": { conf:'W', div:"Hunter", cur:8, pts:25, gp:25, w:12, l:12, otl:1, pct:0.5, rem:59, proj:89, projPos:7 },
-  "Bunnies": { conf:'W', div:"Cooke", cur:9, pts:24, gp:25, w:11, l:12, otl:2, pct:0.48, rem:59, proj:73, projPos:11 },
-  "Chiefs": { conf:'W', div:"Cooke", cur:10, pts:23, gp:26, w:10, l:13, otl:3, pct:0.442, rem:58, proj:81, projPos:10 },
-  "Oilers": { conf:'W', div:"Hunter", cur:11, pts:20, gp:25, w:9, l:14, otl:2, pct:0.4, rem:59, proj:96, projPos:5 },
+  "Fletushkas": { conf:'W', div:"Hunter", cur:1, pts:42, gp:31, w:19, l:8, otl:4, pct:0.677, rem:53, proj:108, projPos:2 },
+  "Riots": { conf:'W', div:"Hunter", cur:2, pts:37, gp:31, w:17, l:11, otl:3, pct:0.597, rem:53, proj:93, projPos:6 },
+  "Jets": { conf:'W', div:"Cooke", cur:3, pts:36, gp:31, w:18, l:13, otl:0, pct:0.581, rem:53, proj:104, projPos:3 },
+  "Shitbirds": { conf:'W', div:"Cooke", cur:4, pts:36, gp:31, w:16, l:11, otl:4, pct:0.581, rem:53, proj:108, projPos:1 },
+  "Marauders": { conf:'W', div:"Hunter", cur:5, pts:35, gp:31, w:15, l:11, otl:5, pct:0.565, rem:53, proj:101, projPos:4 },
+  "Snowdogs": { conf:'W', div:"Hunter", cur:6, pts:35, gp:31, w:13, l:9, otl:9, pct:0.565, rem:53, proj:87, projPos:7 },
+  "Bunnies": { conf:'W', div:"Cooke", cur:7, pts:32, gp:31, w:15, l:14, otl:2, pct:0.516, rem:53, proj:75, projPos:11 },
+  "Cunts": { conf:'W', div:"Cooke", cur:8, pts:32, gp:31, w:15, l:14, otl:2, pct:0.516, rem:53, proj:85, projPos:8 },
+  "Oilers": { conf:'W', div:"Hunter", cur:9, pts:32, gp:31, w:15, l:14, otl:2, pct:0.516, rem:53, proj:100, projPos:5 },
+  "Chiefs": { conf:'W', div:"Cooke", cur:10, pts:29, gp:31, w:13, l:15, otl:3, pct:0.468, rem:53, proj:82, projPos:9 },
+  "Boobys": { conf:'W', div:"Hunter", cur:11, pts:27, gp:30, w:13, l:16, otl:1, pct:0.45, rem:54, proj:81, projPos:10 },
   // Campbell Conference
-  "Flyers": { conf:'C', div:"Lemieux", cur:1, pts:44, gp:26, w:21, l:3, otl:2, pct:0.846, rem:58, proj:113, projPos:1 },
-  "Gladiators": { conf:'C', div:"Samuelsson", cur:2, pts:40, gp:25, w:20, l:5, otl:0, pct:0.8, rem:59, proj:111, projPos:2 },
-  "Clan": { conf:'C', div:"Samuelsson", cur:3, pts:35, gp:26, w:17, l:8, otl:1, pct:0.673, rem:58, proj:93, projPos:4 },
-  "Meltdown": { conf:'C', div:"Lemieux", cur:4, pts:33, gp:25, w:16, l:8, otl:1, pct:0.66, rem:59, proj:104, projPos:3 },
-  "Phantoms": { conf:'C', div:"Lemieux", cur:5, pts:27, gp:25, w:13, l:11, otl:1, pct:0.54, rem:59, proj:92, projPos:5 },
-  "Mongoloids": { conf:'C', div:"Samuelsson", cur:6, pts:27, gp:26, w:12, l:11, otl:3, pct:0.519, rem:58, proj:90, projPos:7 },
-  "Mariners": { conf:'C', div:"Samuelsson", cur:7, pts:27, gp:25, w:11, l:9, otl:5, pct:0.54, rem:59, proj:87, projPos:9 },
-  "Steamers": { conf:'C', div:"Lemieux", cur:8, pts:26, gp:26, w:12, l:12, otl:2, pct:0.5, rem:58, proj:74, projPos:11 },
-  "Giants": { conf:'C', div:"Lemieux", cur:9, pts:23, gp:26, w:10, l:13, otl:3, pct:0.442, rem:58, proj:91, projPos:6 },
-  "Warheads": { conf:'C', div:"Samuelsson", cur:10, pts:20, gp:26, w:5, l:11, otl:10, pct:0.385, rem:58, proj:89, projPos:8 },
-  "Aces": { conf:'C', div:"Samuelsson", cur:11, pts:19, gp:25, w:7, l:13, otl:5, pct:0.38, rem:59, proj:84, projPos:10 },
+  "Flyers": { conf:'C', div:"Lemieux", cur:1, pts:51, gp:31, w:24, l:4, otl:3, pct:0.823, rem:53, proj:113, projPos:1 },
+  "Gladiators": { conf:'C', div:"Samuelsson", cur:2, pts:48, gp:30, w:24, l:6, otl:0, pct:0.8, rem:54, proj:112, projPos:2 },
+  "Meltdown": { conf:'C', div:"Lemieux", cur:3, pts:39, gp:31, w:19, l:11, otl:1, pct:0.629, rem:53, proj:102, projPos:3 },
+  "Clan": { conf:'C', div:"Samuelsson", cur:4, pts:36, gp:31, w:17, l:12, otl:2, pct:0.581, rem:53, proj:89, projPos:8 },
+  "Mongoloids": { conf:'C', div:"Samuelsson", cur:5, pts:33, gp:31, w:15, l:13, otl:3, pct:0.532, rem:53, proj:90, projPos:7 },
+  "Phantoms": { conf:'C', div:"Lemieux", cur:6, pts:33, gp:31, w:15, l:13, otl:3, pct:0.532, rem:53, proj:91, projPos:4 },
+  "Mariners": { conf:'C', div:"Samuelsson", cur:7, pts:33, gp:31, w:14, l:12, otl:5, pct:0.532, rem:53, proj:91, projPos:5 },
+  "Steamers": { conf:'C', div:"Lemieux", cur:8, pts:30, gp:31, w:14, l:15, otl:2, pct:0.484, rem:53, proj:73, projPos:11 },
+  "Giants": { conf:'C', div:"Lemieux", cur:9, pts:29, gp:31, w:13, l:15, otl:3, pct:0.468, rem:53, proj:91, projPos:6 },
+  "Warheads": { conf:'C', div:"Samuelsson", cur:10, pts:24, gp:31, w:7, l:14, otl:10, pct:0.387, rem:53, proj:86, projPos:9 },
+  "Aces": { conf:'C', div:"Samuelsson", cur:11, pts:23, gp:31, w:9, l:17, otl:5, pct:0.371, rem:53, proj:81, projPos:10 },
 };
 function ordinal(n) { return n+(n===1?'st':n===2?'nd':n===3?'rd':'th'); }
 
